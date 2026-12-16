@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阴阳五行卡牌对战 · 可运行原型</title>
+<style>
+:root{
+  --bg:#0f1420;--panel:#1a2233;--panel2:#232e44;--line:#33415c;
+  --txt:#e8edf6;--muted:#93a1bb;--accent:#5aa9ff;--danger:#ff6b6b;--good:#4dd4a8;--gold:#ffc857;
+  --WHITE:#c9d2e0;--GREEN:#4fc47f;--BLUE:#4aa3ff;--PURPLE:#a56cff;--GOLD:#ffc857;--RED:#ff5b5b;
+  --WOOD:#4fc47f;--FIRE:#ff6b4a;--EARTH:#c9a24a;--METAL:#b8c6d8;--WATER:#4aa3ff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Microsoft YaHei",sans-serif;font-size:14px}
+button{font-family:inherit;cursor:pointer}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+header h1{margin:0;font-size:20px;color:var(--accent)}
+.tabs{display:flex;gap:8px}
+.tabs button{background:var(--panel);color:var(--muted);border:1px solid var(--line);padding:8px 16px;border-radius:8px;font-size:14px}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.hidden{display:none!important}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:14px;flex-wrap:wrap}
+.col{flex:1;min-width:280px}
+h2{font-size:16px;margin:0 0 12px;color:var(--txt)}
+h3{font-size:14px;margin:16px 0 8px;color:var(--accent)}
+small{color:var(--muted)}
+select,input[type=text]{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.btn{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:14px}
+.btn:hover{filter:brightness(1.1)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+/* 构筑 */
+.build-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filters button{background:var(--panel2);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:12px}
+.filters button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:460px;overflow:auto;padding-right:4px}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;position:relative;transition:transform .08s}
+.card:hover{transform:translateY(-2px)}
+.card.sel{outline:2px solid var(--accent)}
+.card .qbar{height:4px;border-radius:2px;margin-bottom:6px}
+.card .nm{font-weight:bold;font-size:13px}
+.card .meta{font-size:11px;color:var(--muted);margin-top:3px}
+.card .el{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.card .cnt{position:absolute;top:6px;right:6px;background:var(--accent);color:#fff;border-radius:10px;padding:0 6px;font-size:11px}
+.deck-list{max-height:460px;overflow:auto}
+.deck-item{display:flex;justify-content:space-between;align-items:center;background:var(--panel2);border-radius:6px;padding:6px 8px;margin-bottom:4px;font-size:12px}
+.deck-item .mode{color:var(--gold)}
+.quota{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px}
+.quota div{display:flex;justify-content:space-between;background:var(--panel2);padding:4px 8px;border-radius:5px}
+.quota .ok{color:var(--good)}.quota .bad{color:var(--danger)}
+.err{color:var(--danger);font-size:12px;margin-top:8px}
+/* 战斗 */
+.battle{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.side .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hpbar{height:18px;background:#0b0f18;border-radius:9px;overflow:hidden;position:relative;border:1px solid var(--line)}
+.hpbar .fill{height:100%;background:linear-gradient(90deg,#3bd07f,#4dd4a8);transition:width .25s}
+.hpbar .sh{position:absolute;top:0;left:0;height:100%;background:#5aa9ff66}
+.hpbar .lbl{position:absolute;inset:0;text-align:center;font-size:11px;line-height:16px}
+.energybar{height:12px;background:#0b0f18;border-radius:6px;overflow:hidden;margin-top:6px;border:1px solid var(--line)}
+.energybar .fill{height:100%;background:linear-gradient(90deg,#a56cff,#5aa9ff);transition:width .2s}
+.field{display:flex;gap:6px;flex-wrap:wrap;min-height:70px;margin:8px 0;align-items:flex-end}
+.unit{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 7px;font-size:11px;min-width:62px;text-align:center}
+.unit .u-hp{color:var(--good)}.unit .u-atk{color:var(--danger)}
+.chain{display:flex;gap:4px;font-size:11px;margin-top:6px}
+.chain .e{padding:2px 6px;border-radius:4px;opacity:.35}
+.chain .e.on{opacity:1;font-weight:bold}
+.hand{display:flex;gap:6px;flex-wrap:wrap;min-height:120px;margin-top:8px}
+.hcard{width:96px;background:var(--panel2);border-radius:8px;padding:7px;border:1px solid var(--line);cursor:pointer;position:relative;font-size:11px;transition:transform .1s}
+.hcard:hover{transform:translateY(-4px)}
+.hcard.sel{outline:2px solid var(--gold)}
+.hcard .qbar{height:3px;border-radius:2px;margin-bottom:4px}
+.hcard .cost{position:absolute;top:5px;right:6px;background:var(--accent);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;line-height:18px;font-size:11px}
+.hcard.locked{opacity:.5;cursor:not-allowed}
+.log{background:#0b0f18;border:1px solid var(--line);border-radius:8px;padding:10px;height:150px;overflow:auto;font-size:12px;font-family:Consolas,monospace}
+.log div{margin-bottom:3px;color:var(--muted)}
+.log .hi{color:var(--gold)}.log .dmg{color:var(--danger)}.log .hl{color:var(--good)}
+.ctrls{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.result{text-align:center;padding:40px;font-size:24px;color:var(--gold)}
+.spd{display:flex;gap:4px;align-items:center}
+.spd button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:4px 9px}
+.spd button.on{background:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>阴阳五行 · 卡牌对战原型 <small>v1.0</small></h1>
+  <div class="tabs">
+    <button id="tabBuild" class="on" onclick="show('build')">卡组构筑</button>
+    <button id="tabBattle" onclick="show('battle')">实时对战</button>
+  </div>
+</header>
+
+<!-- ============ 构筑界面 ============ -->
+<div id="viewBuild">
+  <div class="panel">
+    <div class="build-bar">
+      <h2 style="margin:0">卡组编辑器</h2>
+      <span>张数 <b id="deckCount">0</b>/30</span>
+      <select id="selClass"><option value="MAGE">法修</option><option value="PHYSICAL">体修</option></select>
+      <select id="selPattern">
+        <option value="BALANCE">五行均衡</option>
+        <option value="GENERATE">相生专精</option>
+        <option value="COUNTER">相克禁令</option>
+      </select>
+      <button class="btn ghost" onclick="autoDeck()">自动组一套</button>
+      <button class="btn ghost" onclick="clearDeck()">清空</button>
+      <button class="btn" onclick="startBattle()">开战 →</button>
+    </div>
+    <div id="errBox" class="err"></div>
+  </div>
+  <div class="row">
+    <div class="col panel">
+      <h3>卡池（点击加入，右键移除） <small id="poolInfo"></small></h3>
+      <div class="filters" id="filters"></div>
+      <div class="card-grid" id="pool"></div>
+    </div>
+    <div class="col">
+      <div class="panel">
+        <h3>当前卡组</h3>
+        <div class="quota" id="quota"></div>
+        <div class="deck-list" id="deckList" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 对战界面 ============ -->
+<div id="viewBattle" class="hidden">
+  <div class="battle">
+    <div class="side" id="sideP1"></div>
+    <div class="side" id="sideP0"></div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <div class="ctrls">
+      <button class="btn ghost" onclick="backToBuild()">← 返回构筑</button>
+      <button class="btn" id="btnRestart" onclick="startBattle()">重新开始</button>
+      <div class="spd" id="spd">
+        <button onclick="setSpeed(1)" class="on" data-s="1">1×</button>
+        <button onclick="setSpeed(2)" data-s="2">2×</button>
+        <button onclick="setSpeed(4)" data-s="4">4×</button>
+      </div>
+    </div>
+    <h3 style="margin-top:14px">战斗日志</h3>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+</div>
+
+<script src="cards.js"></script>
+<script>
+/* ============================================================
+   阴阳五行卡牌对战 · 可运行原型
+   数据驱动：全部卡牌来自 window.CARDS（cards.json）
+   实现范围：抽牌/能量/相生克/召唤/效果结算/控制/胜负/五行链
+   ============================================================ */
+'use strict';
+const CARDS = window.CARDS || [];
+const BY_ID = Object.fromEntries(CARDS.map(c=>[c.id,c]));
+
+/* ---- 常量表（对应 TDD 第二章） ---- */
+const GENERATES = {WOOD:'FIRE',FIRE:'EARTH',EARTH:'METAL',METAL:'WATER',WATER:'WOOD'};
+const OVERCOMES = {WOOD:'EARTH',EARTH:'WATER',WATER:'FIRE',FIRE:'METAL',METAL:'WOOD'};
+const EL_CN = {WOOD:'木',FIRE:'火',EARTH:'土',METAL:'金',WATER:'水'};
+const Q_CN  = {WHITE:'白',GREEN:'绿',BLUE:'蓝',PURPLE:'紫',GOLD:'金',RED:'红'};
+const MODE_CN={INSTANT:'瞬发',INCANT:'念咒',CHANT:'吟唱',CHARGE:'蓄力',SACRIFICE:'献祭'};
+const CAT_CN ={SUMMON:'召唤',BUFF:'增益',DEBUFF:'减益',CONTROL:'控制',RETRIEVE:'检索',DISRUPT:'干扰',WEAPON:'武器',ARMOR:'防具'};
+const CAST_COEF={INSTANT:1.0,INCANT:1.1,CHANT:1.3,CHARGE:1.3,SACRIFICE:1.2};
+const CAST_TIME={INSTANT:0,INCANT:800,CHANT:1800,CHARGE:1500,SACRIFICE:0};
+const Q_COST={WHITE:1,GREEN:2,BLUE:3,PURPLE:4,GOLD:5,RED:6};
+const TYPE_LIMIT={SUMMON:6,BUFF:6,DEBUFF:6,CONTROL:4,WEAPON:2,ARMOR:2,RETRIEVE:2,DISRUPT:2};
+const QUALITY_LIMIT={RED:1,GOLD:2,PURPLE:3,BLUE:4,GREEN:6};
+
+/* ---- 构筑状态 ---- */
+let deck = [];           // [{cardId, castMode}]
+let cls = 'MAGE';
+let pattern = 'BALANCE';
+let filterCat = 'ALL';
+
+function elDot(el){return `<span class="el" style="background:var(--${el})"></span>`;}
+
+function initFilters(){
+  const cats=['ALL','SUMMON','BUFF','DEBUFF','CONTROL','RETRIEVE','DISRUPT','WEAPON','ARMOR'];
+  document.getElementById('filters').innerHTML = cats.map(c=>
+    `<button class="${c===filterCat?'on':''}" onclick="setFilter('${c}')">${c==='ALL'?'全部':CAT_CN[c]}</button>`).join('');
+}
+function setFilter(c){filterCat=c;initFilters();renderPool();}
+
+function allowedModes(card){
+  const clsOk = m => (card.cls==='ANY') || (card.cls==='MAGE'&&(m==='INCANT'||m==='CHANT'||m==='INSTANT'||m==='SACRIFICE'))
+                 || (card.cls==='PHYSICAL'&&(m==='CHARGE'||m==='INSTANT'||m==='SACRIFICE'));
+  return card.castModes.filter(clsOk);
+}
+
+function renderPool(){
+  const list = CARDS.filter(c=>filterCat==='ALL'||c.category===filterCat);
+  document.getElementById('poolInfo').textContent=`共 ${list.length} 张`;
+  document.getElementById('pool').innerHTML = list.map(c=>{
+    const n = deck.filter(d=>d.cardId===c.id).length;
+    const modes = allowedModes(c);
+    return `<div class="card ${n?'sel':''}" onclick="addCard('${c.id}')" oncontextmenu="event.preventDefault();removeCard('${c.id}')">
+      <div class="qbar" style="background:var(--${c.quality})"></div>
+      ${n?`<span class="cnt">×${n}</span>`:''}
+      <div class="nm">${elDot(c.element)}${c.name}</div>
+      <div class="meta">${Q_CN[c.quality]}·${c.cost}费 ${EL_CN[c.element]}/${c.yinYang==='BOTH'?'阴阳':c.yinYang==='YANG'?'阳':'阴'} · ${CAT_CN[c.category]}</div>
+      <div class="meta">方式: ${modes.map(m=>MODE_CN[m]).join('/')}</div>
+    </div>`;
+  }).join('');
+}
+
+function addCard(id){
+  if(deck.length>=30){alert('卡组已满 30 张');return;}
+  const c=BY_ID[id];
+  if(deck.filter(d=>d.cardId===id).length>=2){alert('同名卡最多 2 张');return;}
+  const modes=allowedModes(c);
+  deck.push({cardId:id,castMode:modes[0]||'INSTANT'});
+  refreshBuild();
+}
+function removeCard(id){
+  const i=deck.findIndex(d=>d.cardId===id);
+  if(i>=0){deck.splice(i,1);refreshBuild();}
+}
+function cycleMode(i){
+  const d=deck[i],c=BY_ID[d.cardId],modes=allowedModes(c);
+  const k=modes.indexOf(d.castMode);
+  d.castMode=modes[(k+1)%modes.length];
+  refreshBuild();
+}
+function clearDeck(){deck=[];refreshBuild();}
+
+function countBy(fn){const m={};deck.forEach(d=>{const k=fn(BY_ID[d.cardId]);m[k]=(m[k]||0)+1});return m;}
+
+function validate(){
+  const errs=[];
+  if(deck.length!==30) errs.push(`需要恰好 30 张（当前 ${deck.length}）`);
+  const tc=countBy(c=>c.category);
+  for(const [cat,lim] of Object.entries(TYPE_LIMIT)) if((tc[cat]||0)>lim) errs.push(`${CAT_CN[cat]}类 ${tc[cat]}>${lim}`);
+  const qc=countBy(c=>c.quality);
+  for(const [q,lim] of Object.entries(QUALITY_LIMIT)) if((qc[q]||0)>lim) errs.push(`${Q_CN[q]}卡 ${qc[q]}>${lim}`);
+  // 五行模式
+  const ec=countBy(c=>c.element);
+  if(pattern==='BALANCE'){
+    for(const [e,n] of Object.entries(ec)) if(n>6) errs.push(`五行均衡：${EL_CN[e]} ${n}>6`);
+  } else if(pattern==='GENERATE'){
+    const chain=['WOOD','FIRE','EARTH']; // 示例链，实战可选
+    const main=new Set(chain);
+    for(const [e,n] of Object.entries(ec)){
+      if(main.has(e)&&n>10) errs.push(`相生链 ${EL_CN[e]} ${n}>10`);
+      if(!main.has(e)&&n>5) errs.push(`链外 ${EL_CN[e]} ${n}>5`);
+    }
+    // 相克属性：GENERATE 链木火土，克木者金、克火者水、克土者木在链内
+    if(ec['METAL']>0 && ec['WOOD']>0){/* 金克木，简化：允许，精确规则见TDD */}
+  } else if(pattern==='COUNTER'){
+    const mains=['METAL','WATER'];
+    for(const [e,n] of Object.entries(ec)) if(n>13) errs.push(`相克 ${EL_CN[e]} ${n}>13`);
+  }
+  return errs;
+}
+
+function refreshBuild(){
+  document.getElementById('deckCount').textContent=deck.length;
+  renderPool();
+  document.getElementById('deckList').innerHTML=deck.map((d,i)=>{
+    const c=BY_ID[d.cardId];
+    return `<div class="deck-item"><span>${elDot(c.element)}${c.name} <span class="mode">[${MODE_CN[d.castMode]}]</span></span>
+      <span><a href="javascript:cycleMode(${i})" style="color:var(--gold)">换方式</a> · <a href="javascript:removeCard('${d.cardId}')" style="color:var(--danger)">×</a></span></div>`;
+  }).join('')||'<small>尚未添加卡牌</small>';
+  // 配额显示
+  const tc=countBy(c=>c.category),qc=countBy(c=>c.quality);
+  let q='';
+  for(const [cat,lim] of Object.entries(TYPE_LIMIT)){
+    const n=tc[cat]||0;q+=`<div><span>${CAT_CN[cat]}</span><span class="${n>lim?'bad':'ok'}">${n}/${lim}</span></div>`;
+  }
+  for(const [ql,lim] of Object.entries(QUALITY_LIMIT)){
+    const n=qc[ql]||0;q+=`<div><span>${Q_CN[ql]}卡</span><span class="${n>lim?'bad':'ok'}">${n}/${lim}</span></div>`;
+  }
+  document.getElementById('quota').innerHTML=q;
+  const errs=validate();
+  document.getElementById('errBox').innerHTML=errs.length?('⚠ '+errs.join('；')):'✓ 卡组合法，可以开战';
+}
+
+function autoDeck(){
+  deck=[];
+  const targets={SUMMON:6,BUFF:6,DEBUFF:6,CONTROL:4,WEAPON:2,ARMOR:2,RETRIEVE:2,DISRUPT:2};
+  const qCount={}; // 品质计数
+  const eCount={}; // 五行计数（BALANCE 每属性≤6）
+  const tCount={};
+  const pushIfLegal=(c)=>{
+    const qc=qCount[c.quality]||0, lim=QUALITY_LIMIT[c.quality];
+    if(lim!=null && qc>=lim) return false;
+    if((tCount[c.category]||0)>=(TYPE_LIMIT[c.category]||30)) return false;
+    if(pattern==='BALANCE' && (eCount[c.element]||0)>=6) return false;
+    if(deck.filter(d=>d.cardId===c.id).length>=2) return false;
+    deck.push({cardId:c.id,castMode:allowedModes(c)[0]||'INSTANT'});
+    qCount[c.quality]=qc+1;
+    eCount[c.element]=(eCount[c.element]||0)+1;
+    tCount[c.category]=(tCount[c.category]||0)+1;
+    return true;
+  };
+  for(const [cat,n] of Object.entries(targets)){
+    let pool=CARDS.filter(c=>c.category===cat && allowedModes(c).length>0).sort((a,b)=>a.cost-b.cost);
+    let added=0;
+    for(const c of pool){if(added>=n)break;if(pushIfLegal(c))added++;}
+  }
+  // 用白/绿卡补足到 30（白卡不限配额）
+  let extra=CARDS.filter(c=>allowedModes(c).length>0&&(c.quality==='WHITE'||c.quality==='GREEN'))
+                 .sort((a,b)=>a.cost-b.cost||(a.quality==='WHITE'?-1:1));
+  for(const c of extra){if(deck.length>=30)break;pushIfLegal(c);}
+  refreshBuild();
+}
+</script>
+<script>
+/* ============================================================
+   战斗引擎 —— 对应 TDD 第六~八章
+   ============================================================ */
+let S=null, timer=null, speed=1, selectedUid=null;
+const BASE_HP={MAGE:4800,PHYSICAL:6500};
+
+function makePlayer(id,cls,deckCfg,seed,rng){
+  const p={
+    id,cls,hp:BASE_HP[cls],maxHp:BASE_HP[cls],hero:null,
+    energy:6,energyMax:10,energyAcc:0,
+    hand:[],deck:[],discard:[],field:[],equipment:{},
+    chain:{seq:[],progress:0},castState:null,handLockUntil:0,
+    controlDiminish:0,stunUntil:0,rng
+  };
+  p.hero={uid:id+'_hero',owner:id,kind:'HERO',element:'WOOD',yinYang:'YANG',
+    hp:p.hp,maxHp:p.hp,atk:0,shield:0,stats:{},statuses:[],traits:[],controlDiminish:0};
+  // 构建抽牌堆
+  p.deck=deckCfg.cards.map((d,i)=>({uid:id+'_'+i,cardId:d.cardId,castMode:d.castMode}));
+  shuffle(p.deck,rng);
+  return p;
+}
+function shuffle(a,rng){for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+function startBattle(){
+  stopBattle();
+  const errs=validate();
+  if(errs.length){alert('卡组不合法：\n'+errs.join('\n'));return;}
+  const rng=mulberry32(Date.now()&0xffffffff);
+  const heroDeck={cards:deck};
+  const aiDeck=buildAIDeck(rng);
+  S={
+    phase:'MAIN',clock:0,alive:true,
+    players:[
+      makePlayer('P0',cls,heroDeck,rng,rng),
+      makePlayer('P1',cls==='MAGE'?'PHYSICAL':'MAGE',aiDeck,rng,rng)
+    ],
+    log:[],lastDraw:0,lastEnemyDraw:0
+  };
+  // 开局各抽5
+  for(let i=0;i<5;i++){draw(S.players[0]);draw(S.players[1]);}
+  logLine('战斗开始！你 vs 对手','hi');
+  show('battle');
+  renderBattle();
+  timer=setInterval(tick,100/speed);
+}
+function stopBattle(){if(timer){clearInterval(timer);timer=null;}}
+function setSpeed(s){
+  speed=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s===s));
+  if(S&&S.alive){stopBattle();timer=setInterval(tick,100/speed);}
+}
+function buildAIDeck(rng){
+  // 对手用自动均衡构筑
+  const targets={SUMMON:6,BUFF:6,DEBUFF:6,CONTROL:4,WEAPON:2,ARMOR:2,RETRIEVE:2,DISRUPT:2};
+  const cards=[];
+  for(const [cat,n] of Object.entries(targets)){
+    let pool=CARDS.filter(c=>c.category===cat&&c.castModes.length>0).sort((a,b)=>a.cost-b.cost);
+    for(let i=0;i<n&&i<pool.length;i++) cards.push({cardId:pool[i].id,castMode:pool[i].castModes[0]});
+  }
+  let extra=CARDS.filter(c=>!cards.find(d=>d.cardId===c.id)).sort((a,b)=>a.cost-b.cost);
+  while(cards.length<30&&extra.length){const c=extra.shift();cards.push({cardId:c.id,castMode:c.castModes[0]});}
+  return {cards};
+}
+function draw(p){
+  if(p.hand.length>=6)return;
+  if(p.deck.length===0){
+    if(p.discard.length===0)return;
+    p.deck=p.discard;p.discard=[];shuffle(p.deck,p.rng);
+    logLine(`${p.id} 牌库重洗`,'');
+  }
+  const c=p.deck.shift();p.hand.push(c);
+}
+
+/* ---- 主循环 ---- */
+function tick(){
+  if(!S||!S.alive)return;
+  const dt=100;
+  S.clock+=dt;
+  const now=S.clock;
+  for(const p of S.players){
+    // 能量：每 2.5s +1
+    p.energyAcc+=dt;
+    if(p.energyAcc>=2500){p.energyAcc-=2500;p.energy=Math.min(p.energyMax,p.energy+1);}
+    // 抽牌：每 3s
+    if(now-(p===S.players[0]?S.lastDraw:S.lastEnemyDraw)>=3000){
+      if(p===S.players[0])S.lastDraw=now;else S.lastEnemyDraw=now;
+      draw(p);
+    }
+    // 空手保底：手牌0立即抽2（CD 8s）
+    if(p.hand.length===0 && now-(p._lastPity||0)>=8000){p._lastPity=now;draw(p);draw(p);logLine(`${p.id} 空手保底抽2`,'');}
+    // 状态结算（DOT/HOT/控制过期）
+    tickStatuses(p,dt,now);
+    // 读条完成
+    if(p.castState && now>=p.castState.endAt){
+      const cs=p.castState;p.castState=null;
+      execCard(p,cs.card,cs.target);
+    }
+    // 召唤物自动攻击
+    for(const u of p.field){
+      if(now-(u._lastAtk||0)>=1200 && now>=(p.stunUntil||0)){
+        u._lastAtk=now;
+        const foe=S.players[p.id==='P0'?1:0];
+        const target=foe.field[0]||foe.hero;
+        dealDamage(p,target,u.atk,'SUMMON_ATK');
+      }
+    }
+    // 检查死亡
+    p.field=p.field.filter(u=>u.hp>0);
+    p.hero.hp=Math.max(0,p.hero.hp);
+  }
+  // AI 决策
+  if(S.clock-(S._aiLast||0)>=1400){S._aiLast=S.clock;aiAct();}
+  // 胜负
+  const p0=S.players[0].hero.hp,p1=S.players[1].hero.hp;
+  if(p0<=0||p1<=0||S.clock>=90000){
+    S.alive=false;stopBattle();
+    const win=p1<=0&&p0>0 || (p0>0&&p1>0&&p0>p1);
+    showResult(win?'胜利！对手本体倒下':(p0<=0?'失败：本体倒下':'超时判定失败'),win);
+  }
+  renderBattle();
+}
+
+function tickStatuses(p,dt,now){
+  const foe=S.players[p.id==='P0'?1:0];
+  for(const u of [p.hero,...p.field]){
+    for(const st of u.statuses){
+      if(now>=(st.start+st.dur*1000)){st.expired=true;continue;}
+      if(st.kind==='DOT' && now-(st._tick||st.start)>=1000){
+        st._tick=now;dealDamage(foe,u,st.perSec,'DOT',true);
+      } else if(st.kind==='HOT' && now-(st._tick||st.start)>=1000){
+        st._tick=now;u.hp=Math.min(u.maxHp,u.hp+st.perSec);
+      }
+    }
+    u.statuses=u.statuses.filter(s=>!s.expired);
+  }
+}
+
+/* ---- 出牌 ---- */
+function canPlay(p,card){
+  if(p.hand.length===0)return false;
+  if(p.energy<card.cost)return false;
+  if(S.clock<(p.handLockUntil||0))return false;
+  if(S.clock<(p.stunUntil||0))return false;
+  return true;
+}
+function playSelected(targetIdx){
+  if(!selectedUid)return;
+  const p=S.players[0];
+  const inst=p.hand.find(c=>c.uid===selectedUid);
+  if(!inst)return;
+  const card=BY_ID[inst.cardId];
+  if(!canPlay(p,card)){logLine('能量不足或被控制，无法出牌','dmg');return;}
+  const target = targetIdx!=null ? S.players[1].field[targetIdx] : null;
+  beginCast(p,inst,card,target);
+  selectedUid=null;
+}
+function beginCast(p,inst,card,target){
+  p.energy-=card.cost;
+  const mode=inst.castMode||'INSTANT';
+  const t=CAST_TIME[mode];
+  logLine(`你打出【${card.name}】(${MODE_CN[mode]})`,'hi');
+  if(t>0){
+    p.castState={card,target,endAt:S.clock+t,mode};
+  } else {
+    execCard(p,card,target);
+  }
+  // 打出的牌进弃牌堆
+  const i=p.hand.findIndex(c=>c.uid===inst.uid);
+  if(i>=0)p.hand.splice(i,1);
+  p.discard.push(inst);
+}
+function aiAct(){
+  const p=S.players[1];
+  if(p.castState||S.clock<(p.stunUntil||0)||S.clock<(p.handLockUntil||0))return;
+  // 选一张能打且费用最高的卡
+  const playable=p.hand.map(inst=>({inst,card:BY_ID[inst.cardId]})).filter(x=>canPlay(p,x.card));
+  if(!playable.length)return;
+  playable.sort((a,b)=>b.card.cost-a.card.cost);
+  const pick=playable[0];
+  logLine(`对手打出【${pick.card.name}】`,'');
+  p.energy-=pick.card.cost;
+  const mode=pick.inst.castMode||'INSTANT';
+  if(CAST_TIME[mode]>0){p.castState={card:pick.card,target:null,endAt:S.clock+CAST_TIME[mode],mode};}
+  else execCard(p,pick.card,null);
+  const i=p.hand.findIndex(c=>c.uid===pick.inst.uid);
+  if(i>=0)p.hand.splice(i,1);
+  p.discard.push(pick.inst);
+}
+
+/* ---- 效果执行（对应 TDD 第五章 EffectOp） ---- */
+function execCard(p,card,explicitTarget){
+  const foe=S.players[p.id==='P0'?1:0];
+  const mode=CAST_MODE_OF(p,card);
+  const castMod=CAST_COEF[mode]||1;
+  // 五行链：相生顺序判定
+  const el=card.element;
+  const prev=p.chain.seq[p.chain.seq.length-1];
+  let chainBonus=1;
+  if(prev && GENERATES[prev]===el){
+    p.chain.seq.push(el);
+    const layers=Math.min(p.chain.seq.length-1,3);
+    chainBonus=1+layers*0.08;
+  } else {
+    // 相克顺序惩罚 -20%
+    if(prev && OVERCOMES[prev]===el){chainBonus=0.8;logLine('相克出牌，效果削弱 -20%','dmg');}
+    p.chain.seq=[el];
+  }
+  // 归一：凑齐五行
+  const uniq=new Set(p.chain.seq);
+  let unity=false;
+  if(uniq.size>=5){unity=true;p.chain.seq=[];p._unityUsed=(p._unityUsed||0)+1;logLine(`${p.id} 五行归一！下一效果 +100%`,'hi');}
+
+  const fx = (card.effects && !Array.isArray(card.effects))
+    ? (card.effects[p.cls==='MAGE'?'mage':'physical']||[]) : (card.effects||[]);
+
+  for(const e of fx){
+    applyEffect(p,foe,e,castMod,chainBonus,unity,explicitTarget,card);
+  }
+  renderBattle();
+}
+function CAST_MODE_OF(p,card){
+  if(p.castState&&p.castState.card.id===card.id)return p.castState.mode;
+  const inst=p.hand.find(c=>c.cardId===card.id);
+  return inst?inst.castMode:'INSTANT';
+}
+
+function selectTargets(p,foe,e,explicit){
+  const t=e.target||defaultTarget(e.op);
+  const me=p.hero,them=foe.hero;
+  switch(t){
+    case 'SELF_HERO':return [me];
+    case 'ENEMY_HERO':return [them];
+    case 'SELF_SUMMON':return p.field.slice();
+    case 'ENEMY_SUMMON':return foe.field.slice();
+    case 'SELF_ALL':return [me,...p.field];
+    case 'ENEMY_ALL':return [them,...foe.field];
+    case 'SELF_FIELD':return [me];
+    case 'ENEMY_FIELD':return explicit?[explicit]:[foe.field[0]||them];
+    default:return [them];
+  }
+}
+function defaultTarget(op){
+  if(['BUFF','HEAL','SHIELD','HOT','ENERGY','REGEN','AURA','DRAW','SEARCH','REWIND','CHAIN_PROGRESS'].includes(op))return 'SELF_HERO';
+  return 'ENEMY_HERO';
+}
+function tagMod(source,target,card){
+  let m=1;
+  // 阴阳
+  if(card.yinYang==='YANG')m*=1.10;
+  // 克制：source 克 target
+  if(OVERCOMES[card.element]===target.element)m*=1.30;
+  if(OVERCOMES[target.element]===card.element)m*=0.80;
+  if(GENERATES[card.element]===target.element)m*=1.20;
+  return m;
+}
+function targetMod(op,kind){
+  if(kind==='HERO')return 1;
+  // 召唤物
+  if(['BUFF','HEAL'].includes(op))return 0.55;
+  if(['DAMAGE','DOT','ON_DEATH_DAMAGE','CONTACT_BURN'].includes(op))return 1.35;
+  if(op==='CONTROL')return 1.5;
+  return 1;
+}
+function applyCap(v){return v;}
+
+function applyEffect(p,foe,e,castMod,chainBonus,unity,explicit,card){
+  const targets=selectTargets(p,foe,e,explicit);
+  const now=S.clock;
+  switch(e.op){
+    case 'SUMMON':{
+      const u={uid:p.id+'_u'+Math.random().toString(36).slice(2,6),owner:p.id,kind:'SUMMON',
+        cardId:card.id,element:card.element,yinYang:card.yinYang,
+        hp:e.hp,maxHp:e.hp,atk:e.atk,shield:0,stats:{},statuses:[],traits:[],controlDiminish:0};
+      p.field.push(u);
+      logLine(`${p.id} 召唤 ${card.name}(${e.hp}/${e.atk})`,'hl');
+      break;
+    }
+    case 'SUMMON_MOD':{
+      const u=p.field[p.field.length-1];
+      if(u){const key=e.stat==='HP'?'hp':'atk';u[key]=Math.round(u[key]*(1+e.pct/100));u.maxHp=u.hp;}
+      break;
+    }
+    case 'TRAIT':{
+      const u=p.field[p.field.length-1];
+      if(u){u.traits.push(e.trait);if(e.trait==='TAUNT')u.taunt=true;}
+      break;
+    }
+    case 'DAMAGE':{
+      for(const t of targets){
+        let v=(e.value||0)*castMod*chainBonus*tagMod(p,t,card)*targetMod('DAMAGE',t.kind);
+        if(unity)v*=2;
+        dealDamage(p,t,v,'CARD');
+        logLine(`${card.name} 对 ${t.kind==='HERO'?'本体':'召唤物'} 造成 ${Math.round(v)} 伤害`,'dmg');
+      }
+      break;
+    }
+    case 'DOT':{
+      for(const t of targets){
+        let v=(e.perSec||0)*castMod*tagMod(p,t,card)*targetMod('DOT',t.kind);
+        if(unity)v*=2;
+        t.statuses.push({kind:'DOT',perSec:v,dur:e.dur||4,start:now});
+      }
+      break;
+    }
+    case 'ON_DEATH_DAMAGE':{
+      const u=p.field[p.field.length-1];
+      if(u)u.deathDmg=e.value;
+      break;
+    }
+    case 'CONTACT_BURN':{
+      const u=p.field[p.field.length-1];
+      if(u)u.contactBurn=e.perSec;
+      break;
+    }
+    case 'BUFF':{
+      for(const t of targets){
+        let v=(e.pct||e.value||0)*castMod*chainBonus;
+        if(unity)v*=2;
+        v=v*targetMod('BUFF',t.kind);
+        applyStat(t,e.stat,v,e.dur||6);
+      }
+      break;
+    }
+    case 'DEBUFF':{
+      for(const t of targets){
+        let v=(e.pct||e.value||0)*castMod*tagMod(p,t,card);
+        if(unity)v*=2;
+        applyStat(t,e.stat,-v,e.dur||6,true);
+      }
+      break;
+    }
+    case 'SHIELD':{
+      for(const t of targets){
+        let v=(e.value||0)*castMod*chainBonus;
+        if(unity)v*=2;
+        if(t.kind==='HERO')v=Math.min(v,t.maxHp*0.4-t.shield);
+        t.shield+=Math.max(0,v);
+      }
+      break;
+    }
+    case 'HEAL':{
+      for(const t of targets){
+        if(t.kind!=='HERO')continue;
+        if(t.statuses.some(s=>s.stat==='HEAL_BAN')){logLine('禁疗生效，治疗无效','dmg');continue;}
+        let v=e.pct?Math.round(t.maxHp*e.pct/100):(e.value||0);
+        v=v*castMod*chainBonus;if(unity)v*=2;
+        t.hp=Math.min(t.maxHp,t.hp+v);
+        logLine(`${p.id} 回复 ${Math.round(v)} 生命`,'hl');
+      }
+      break;
+    }
+    case 'HOT':{
+      for(const t of targets){
+        if(t.kind!=='HERO')continue;
+        const v=e.pct?Math.round(t.maxHp*e.pct/100/ (e.dur||4)):(e.perSec||0);
+        t.statuses.push({kind:'HOT',perSec:v,dur:e.dur||4,start:now});
+      }
+      break;
+    }
+    case 'ENERGY':{p.energy=Math.min(p.energyMax,p.energy+(e.value||0));break;}
+    case 'REGEN':{if(!p._regen)p._regen={};p._regen[e.stat]=(p._regen[e.stat]||0)+(e.perSec||0);break;}
+    case 'AURA':{const u=p.field[p.field.length-1];if(u)u.aura={aura:e.aura,value:e.value};break;}
+    case 'CONTROL':{
+      for(const t of targets){
+        let dur=(e.dur||1)*targetMod('CONTROL',t.kind);
+        if(t.kind==='HERO'){
+          const seq=[1,0.6,0.3,0];dur*=seq[Math.min(t.controlDiminish||0,3)];
+          t.controlDiminish=Math.min((t.controlDiminish||0)+1,3);
+          if(['STUN','FREEZE','BANISH','KNOCKUP'].includes(e.type))p.stunUntil=Math.max(p.stunUntil||0,now+dur*1000);
+          if(p.castState && dur>0){p.castState=null;logLine(`${p.id} 读条被打断！`,'dmg');}
+        }
+        logLine(`控制 ${e.type} ${dur.toFixed(1)}s on ${t.kind}`,'');
+      }
+      break;
+    }
+    case 'EXECUTE':{
+      for(const t of targets){if(t.hp/t.maxHp < (e.threshold||15)/100){dealDamage(p,t,t.hp,'EXECUTE');logLine('即死触发！','dmg');}}
+      break;
+    }
+    case 'DRAW':{for(let i=0;i<(e.count||1);i++)draw(p);logLine(`${p.id} 抽 ${e.count||1} 张`,'');break;}
+    case 'REWIND':{p.deck=p.deck.concat(p.discard);p.discard=[];shuffle(p.deck,p.rng);for(let i=0;i<(e.count||0);i++)draw(p);break;}
+    case 'SEARCH':{
+      for(let i=0;i<(e.count||1);i++){
+        let idx=p.deck.findIndex(c=>e.filter==='SAME_ELEMENT'?BY_ID[c.cardId].element===card.element:true);
+        if(idx<0)idx=0;
+        if(p.deck.length){const c=p.deck.splice(idx,1)[0];p.hand.push(c);}
+      }
+      break;
+    }
+    case 'DISCARD':{for(let i=0;i<(e.count||1)&&foe.hand.length;i++){const k=Math.floor(p.rng()*foe.hand.length);foe.hand.splice(k,1);}logLine(`对手被弃 ${e.count||1} 张手牌`,'hl');break;}
+    case 'SEAL':{foe.handLockUntil=Math.max(foe.handLockUntil||0,now+(e.dur||3)*1000);break;}
+    case 'LOCK_HAND':{foe.handLockUntil=Math.max(foe.handLockUntil||0,now+(e.dur||3)*1000);break;}
+    case 'DESTROY_DECK':{for(let i=0;i<(e.count||1)&&foe.deck.length;i++)foe.deck.shift();break;}
+    case 'POISON_DECK':{foe.deck.slice(0,e.count||3).forEach(c=>c.poison=true);break;}
+    case 'CHAIN_PROGRESS':{p._chainExtra=(p._chainExtra||0)+(e.value||1);break;}
+    case 'CHAIN_RESET':{foe.chain={seq:[],progress:0};break;}
+    case 'INTERRUPT_ALL':{foe.castState=null;break;}
+    case 'COPY_LAST':{if(p._lastCard){applyEffect(p,foe,p._lastCard.e,castMod,chainBonus,unity,explicit,p._lastCard.card);}break;}
+    default:{if(e.note)logLine(`${card.name}: ${e.note}`,'');}
+  }
+  p._lastCard={e,card};
+}
+function applyStat(unit,stat,delta,dur,isDebuff){
+  if(stat==='DEF'||stat==='ATK'||stat==='VULNERABLE'){
+    unit.stats[stat]=(unit.stats[stat]||0)+delta;
+  } else if(stat==='HEAL_BAN'){
+    unit.statuses.push({kind:'DEBUFF',stat:'HEAL_BAN',dur:dur,start:S.clock});
+  } else {
+    unit.stats[stat]=(unit.stats[stat]||0)+delta;
+  }
+}
+function dealDamage(source,target,amount,kind,silent){
+  if(amount<=0)return;
+  // 护盾吸收
+  if(target.shield>0){
+    const absorb=Math.min(target.shield,amount);
+    target.shield-=absorb;amount-=absorb;
+  }
+  // 减伤
+  const dr=target.stats.DR||0;
+  amount=amount*(1-Math.min(dr,0.8));
+  target.hp=Math.max(0,target.hp-amount);
+  if(!silent&&kind==='CARD'){/* logged in caller */}
+  if(target.kind==='SUMMON'&&target.hp<=0&&target.deathDmg){
+    const foe=S.players[target.owner==='P0'?1:0];
+    dealDamage(foe,foe.hero,target.deathDmg,'DEATH');
+  }
+}
+
+/* ---- 渲染 ---- */
+function renderBattle(){
+  if(!S)return;
+  renderSide(S.players[1],'sideP1',true);
+  renderSide(S.players[0],'sideP0',false);
+}
+function renderSide(p,domId,isFoe){
+  const el=document.getElementById(domId);
+  const hpPct=Math.max(0,p.hero.hp/p.hero.maxHp*100);
+  const shPct=Math.min(100,p.hero.shield/p.hero.maxHp*100);
+  const enPct=p.energy/p.energyMax*100;
+  const clsCn=p.cls==='MAGE'?'法修':'体修';
+  const chainHtml=['WOOD','FIRE','EARTH','METAL','WATER'].map(e=>
+    `<span class="e ${p.chain.seq.includes(e)?'on':''}" style="background:var(--${e});color:#0b0f18">${EL_CN[e]}</span>`).join('');
+  const units=p.field.map((u,i)=>`<div class="unit" onclick="${isFoe?'selectTarget('+i+')':''}" style="border-color:${!isFoe&&selectedUid?'var(--gold)':'var(--line)'}">
+    <div>${elDot(u.element)}${BY_ID[u.cardId]?BY_ID[u.cardId].name:'召唤物'}</div>
+    <div class="u-hp">♥${Math.round(u.hp)}</div><div class="u-atk">⚔${u.atk}</div></div>`).join('');
+  let handHtml='';
+  if(!isFoe){
+    handHtml=p.hand.map(c=>{
+      const card=BY_ID[c.cardId];
+      const playable=canPlay(p,card);
+      return `<div class="hcard ${selectedUid===c.uid?'sel':''} ${playable?'':'locked'}" onclick="pickHand('${c.uid}')">
+        <div class="qbar" style="background:var(--${card.quality})"></div>
+        <div class="cost">${card.cost}</div>
+        <div>${elDot(card.element)}${card.name}</div>
+        <div style="color:var(--muted)">${CAT_CN[card.category]} · ${MODE_CN[c.castMode]}</div>
+        <div style="color:var(--muted);font-size:10px">${card.raw}</div>
+      </div>`;
+    }).join('');
+  } else {
+    handHtml=`<small>手牌 ${p.hand.length} 张 · 牌库 ${p.deck.length} 张</small>`;
+  }
+  el.innerHTML=`
+    <div class="hd"><b>${isFoe?'对手':'你'} · ${clsCn}</b><small>${p.hero.hp|0} / ${p.hero.maxHp}</small></div>
+    <div class="hpbar"><div class="fill" style="width:${hpPct}%"></div><div class="sh" style="width:${shPct}%"></div><div class="lbl">本体 ${p.hero.hp|0} ${p.hero.shield?'+盾'+p.hero.shield|0:''}</div></div>
+    <div class="energybar"><div class="fill" style="width:${enPct}%"></div></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:3px">能量 ${p.energy}/${p.energyMax} · 五行链</div>
+    <div class="chain">${chainHtml}</div>
+    <h3 style="margin:10px 0 4px">场上召唤物</h3>
+    <div class="field">${units||'<small>无</small>'}</div>
+    <h3 style="margin:6px 0 4px">${isFoe?'手牌信息':'你的手牌'}</h3>
+    <div class="hand">${handHtml}</div>
+    ${!isFoe&&selectedUid?'<div style="margin-top:6px;color:var(--gold);font-size:12px">已选卡 → 点对手召唤物指定目标，或 <button class="btn" style="padding:3px 10px" onclick="playSelected(null)">直接对本体</button></div>':''}
+  `;
+}
+function pickHand(uid){
+  selectedUid=selectedUid===uid?null:uid;
+  renderBattle();
+}
+function selectTarget(i){
+  if(selectedUid!=null){playSelected(i);}
+}
+function logLine(txt,cls){
+  if(!S)return;
+  S.log.unshift({t:(S.clock/1000).toFixed(1),txt,cls});
+  if(S.log.length>60)S.log.pop();
+  const box=document.getElementById('log');
+  if(box)box.innerHTML=S.log.map(l=>`<div class="${l.cls}">[${l.t}s] ${l.txt}</div>`).join('');
+}
+function showResult(msg,win){
+  const box=document.getElementById('log');
+  box.innerHTML=`<div class="result" style="color:${win?'var(--good)':'var(--danger)'}">${msg}</div>`;
+}
+
+/* ---- 视图切换 ---- */
+function show(v){
+  document.getElementById('viewBuild').classList.toggle('hidden',v!=='build');
+  document.getElementById('viewBattle').classList.toggle('hidden',v!=='battle');
+  document.getElementById('tabBuild').classList.toggle('on',v==='build');
+  document.getElementById('tabBattle').classList.toggle('on',v==='battle');
+  if(v!=='battle')stopBattle();
+}
+function backToBuild(){show('build');refreshBuild();}
+
+/* ---- 初始化 ---- */
+initFilters();
+refreshBuild();
+if(!CARDS.length){alert('未能加载 cards.js，请把 cards.js 与 prototype.html 放在同一目录');}
+</script>
+</body>
+</html>
