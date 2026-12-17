@@ -51,7 +51,7 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
   <p class="cover-title" style="font-size:var(--fs-cover-title);font-weight:var(--fw-bold);text-align:center;text-indent:0;color:var(--color-primary);">阴阳五行 · 卡牌对战游戏</p>
   <p class="cover-sub" style="font-size:var(--fs-cover-sub);text-align:center;text-indent:0;color:var(--color-muted);">技术实现规格（Technical Design Document）</p>
   <p class="cover-sub2" style="font-size:var(--fs-cover-sub2);text-align:center;text-indent:0;color:var(--color-muted);">可运行代码实现的逐层规格 · 数据 / 逻辑 / 工程 / 表现</p>
-  <p class="cover-meta" style="font-size:var(--fs-cover-meta);text-align:center;text-indent:0;color:var(--color-muted);">版本：V1.0（实现基线）<br>配套：策划案 V2 · cards.json · 可运行原型<br>编制日期：2026 年 12 月</p>
+  <p class="cover-meta" style="font-size:var(--fs-cover-meta);text-align:center;text-indent:0;color:var(--color-muted);">版本：V2.0（轮次制 · 单职业实现基线）<br>配套：策划案 V2 · cards.json · 可运行原型 v2.0<br>编制日期：2026 年 12 月</p>
 </section>
 <section>
 <h1 id="toc">目录</h1>
@@ -100,16 +100,16 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
 <tr><td>Element 五行</td><td><code>WOOD, FIRE, EARTH, METAL, WATER</code></td><td>木/火/土/金/水</td></tr>
 <tr><td>YinYang 阴阳</td><td><code>YIN, YANG, BOTH</code></td><td>阴/阳/阴阳合一（红卡太极）</td></tr>
 <tr><td>Category 类别</td><td><code>SUMMON, BUFF, DEBUFF, CONTROL, RETRIEVE, DISRUPT, WEAPON, ARMOR</code></td><td>八大类目</td></tr>
-<tr><td>Class 职业</td><td><code>MAGE, PHYSICAL, ANY</code></td><td>法修/体修/通用</td></tr>
-<tr><td>CastMode 出牌方式</td><td><code>INSTANT, INCANT, CHANT, CHARGE, SACRIFICE</code></td><td>瞬发/念咒/吟唱/蓄力/献祭</td></tr>
+<tr><td>Class 职业</td><td><code>MAGE, ANY</code></td><td>本期仅法修；体修（PHYSICAL）二期开放</td></tr>
+<tr><td>CastMode 出牌方式</td><td><code>INSTANT, INCANT, CHANT, SACRIFICE</code></td><td>瞬发/念咒/吟唱/献祭；蓄力（CHARGE）随体修移除</td></tr>
 </tbody></table>
 <h2>2.2 运行时枚举</h2>
 <table>
 <thead><tr><th>枚举名</th><th>取值</th><th>说明</th></tr></thead>
 <tbody>
 <tr><td>TargetType 目标类型</td><td><code>SELF_HERO, ENEMY_HERO, SELF_SUMMON, ENEMY_SUMMON, SELF_ALL, ENEMY_ALL, SELF_FIELD, ENEMY_FIELD</code></td><td>本体/召唤物/全体/全场，区分敌我与单位类型</td></tr>
-<tr><td>Zone 区域</td><td><code>DECK, HAND, CASTING, FIELD, DISCARD, EQUIP, EXILED</code></td><td>卡牌与单位所处的区域</td></tr>
-<tr><td>BattlePhase 战斗阶段</td><td><code>INIT, DRAW, MAIN, RESOLVE, END, RESULT</code></td><td>战斗主状态</td></tr>
+<tr><td>Zone 区域</td><td><code>DECK, HAND, PENDING, FIELD, DISCARD, EQUIP, EXILED</code></td><td>卡牌与单位所处区域（PENDING=本轮已排定）</td></tr>
+<tr><td>BattlePhase 战斗阶段</td><td><code>DECIDE, BATTLE</code></td><td>出牌阶段 / 自动战斗阶段（按 round 循环）</td></tr>
 <tr><td>ControlType 控制类型</td><td><code>ROOT, STUN, FREEZE, SILENCE, BANISH, KNOCKBACK, KNOCKUP, PULL, DISARM, PARALYZE</code></td><td>定身/眩晕/冰冻/沉默/禁锢/击退/击飞/拉扯/缴械/麻痹</td></tr>
 <tr><td>Stat 属性</td><td><code>ATK, SPELL_DMG, DEF, HP, MOVE_SPD, ATK_SPD, CRIT, CRIT_DMG, PEN, LIFESTEAL, THORNS, DR, TENACITY, ACC, SYNERGY</code></td><td>可被增益/减益修改的属性</td></tr>
 <tr><td>EffectOp 原子操作</td><td>见第五章全表</td><td>效果指令的操作码</td></tr>
@@ -177,32 +177,34 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
 <h2>3.4 PlayerState 玩家运行时状态</h2>
 <pre>{
   id: "P0"|"P1",
-  cls: Class,
-  hp: number, maxHp: number,
+  cls: Class,                   // 恒为 MAGE（本期）
+  hp: number, maxHp: number,    // 4800（PVP 归一）
   hero: BattleUnit,             // 本体单位
-  energy: number,               // 当前能量
+  energy: number,               // 当前能量，每轮开始重置为 6
   energyMax: number,            // 10
-  energyRegen: number,          // 每 2.5 秒 +1
   hand: CardInstance[],         // 手牌，上限 6
   deck: CardInstance[],         // 抽牌堆
   discard: CardInstance[],      // 弃牌堆
   field: BattleUnit[],          // 场上召唤物
   equipment: { weapon?: CardInstance, armor?: CardInstance },
   chain: { seq: Element[], progress: number },  // 五行出牌链
-  castState: CastState | null,  // 当前吟唱/蓄力
+  pending: CardInstance[],      // 本轮已排定、待战斗阶段结算的牌
+  ready: boolean,               // 本轮是否已就绪
   handLockUntil: number         // 锁手截止时间戳
 }</pre>
 <h2>3.5 DeckConfig 卡组配置（构筑产物）</h2>
 <pre>{
   cards: { cardId: string, castMode: CastMode }[],  // 30 项，含锁定的出牌方式
   buildPattern: "BALANCE"|"GENERATE"|"COUNTER",    // 五行构筑模式
-  heroClass: Class
+  heroClass: Class              // 恒为 MAGE
 }</pre>
 <h2>3.6 BattleState 战斗全局状态</h2>
 <pre>{
-  phase: BattlePhase,
+  phase: "DECIDE"|"BATTLE",     // 出牌阶段 / 自动战斗阶段
+  round: number,                // 当前轮次，从 1 起
+  phaseEndMs: number,           // 本阶段结束时间戳
   clockMs: number,              // 战斗已进行毫秒
-  tickRateHz: number,           // 逻辑帧率，建议 30
+  tickRateHz: number,           // 逻辑帧率，建议 10~30
   players: [PlayerState, PlayerState],
   eventLog: BattleEvent[],      // 结算/录像用事件流
   seed: number                  // 随机种子（洗牌/随机效果，便于复盘）
@@ -234,18 +236,16 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
   ],
   "raw":"单体 480 + 破甲 35% + 禁疗", "flavor":"太极庚金，一斩断生"
 }</pre>
-<h2>4.3 装备卡实例（双修双效果面）</h2>
+<h2>4.3 装备卡实例（单效果面）</h2>
 <pre>{
   "id":"WPN07", "name":"玄铁剑", "quality":"BLUE", "cost":3,
   "element":"METAL", "yinYang":"YANG", "category":"WEAPON",
   "cls":"ANY", "castModes":["INSTANT"], "slot":"WEAPON",
-  "effects":{
-    "mage":[{"op":"BUFF","stat":"SPELL_DMG","pct":16}],
-    "physical":[{"op":"BUFF","stat":"ATK","pct":20}]
-  },
-  "raw":"术法 +16% / 近战 +20%", "flavor":"玄铁重铸，厚重沉稳"
+  "dualFace":false,
+  "effects":[{"op":"BUFF","stat":"SPELL_DMG","pct":16}],
+  "raw":"术法 +16%", "flavor":"玄铁重铸，厚重沉稳"
 }</pre>
-<div class="callout">装备卡的 <code>effects</code> 是对象而非数组：按装备者当前职业选取 <code>mage</code> 或 <code>physical</code> 面。装备进入装备槽后持续生效，不参与抽牌循环；其五行/阴阳仍参与相生克与阴阳联动。</div>
+<div class="callout">单职业重构后，装备卡不再保留双修双效果面：<code>effects</code> 统一为数组，仅保留法修面（<code>dualFace:false</code>）。装备进入装备槽后持续生效，不参与抽牌循环；其五行/阴阳仍参与相生克与阴阳联动。</div>
 </section>
 <section>
 <h1 id="c5">第五章　效果 DSL：原子操作清单</h1>
@@ -281,7 +281,7 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
 <thead><tr><th>op</th><th>参数</th><th>语义</th></tr></thead>
 <tbody>
 <tr><td><code>CONTROL</code></td><td>type, dur?, value?, target?</td><td>施加控制。本体走递减序列，召唤物 ×1.5 时长</td></tr>
-<tr><td><code>INTERRUPT_ALL</code></td><td>—</td><td>打断所有敌方读条（太极·雷缚）</td></tr>
+<tr><td><code>INTERRUPT_ALL</code></td><td>—</td><td>移除敌方本轮 pending 中费用最高的一张（太极·雷缚；轮次制下替代原「打断读条」）</td></tr>
 </tbody></table>
 <h2>5.4 资源 / 牌库 / 干扰类</h2>
 <table>
@@ -330,49 +330,54 @@ pre { font-family: var(--ff-mono); font-size: var(--fs-small); line-height:1.45;
 <div class="callout">默认规则：Effect 未显式指定 trigger 时，引擎按 op 归类——伤害/治疗/召唤/抽牌走 <code>ON_RESOLVE</code>；DOT/HOT/REGEN/AURA 走 <code>ON_TICK</code>；ON_DEATH_DAMAGE 走 <code>ON_DEATH</code>。</div>
 </section>
 <section>
-<h1 id="c7">第七章　战斗状态机与帧循环</h1>
-<h2>7.1 战斗主状态机</h2>
-<pre>INIT → DRAW(开局抽 5) → MAIN ⇄ RESOLVE → END → RESULT
+<h1 id="c7">第七章　战斗状态机与帧循环（轮次制）</h1>
+<p>V2.0 起战斗由「实时操作」改为「轮次制」：出牌阶段限时决策，双方就绪后战斗阶段全自动结算。玩家在战斗阶段<strong>不做任何操作</strong>，从机制上消除实时操作压力。蓄力（体修专属）随体修移除而废弃；念咒/吟唱不再有读条，仅保留效果系数。</p>
+<h2>7.1 战斗主状态机（按轮循环）</h2>
+<pre>INIT → DRAW(开局抽 5) → [ 每轮循环:
+         DECIDE(出牌限时) → BATTLE(自动结算) → CHECK → 未分胜负则下一轮
+       ] → RESULT
 
-INIT   : 载入配置、洗牌（用 seed）、初始化双方 PlayerState
-DRAW   : 双方各抽 5 张，能量初始化为 6
-MAIN   : 等待玩家出牌 / 计时器驱动能量回复与抽牌
-RESOLVE: 执行出牌 → 效果结算链 → 检查胜负 → 回到 MAIN
-END    : 一方本体血量 ≤ 0 或超时，进入结算
-RESULT : 记录事件流、计算奖励、上报服务端</pre>
-<h2>7.2 卡牌区域状态机</h2>
-<pre>DECK → HAND → CASTING → FIELD/EQUIP → DISCARD → (重洗) → DECK
-              ↑            ↑
-        (瞬发跳过CASTING)  (召唤物死亡→DISCARD)</pre>
-<h2>7.3 吟唱 / 蓄力状态机（可被控制打断）</h2>
-<pre>{
-  cardId, owner, mode: INCANT|CHANT|CHARGE,
-  startedAt, durationMs,        // 各方式时长见 7.4
-  progress: 0..1,
-  onCancel: "REFUND_HALF"       // 被打断：效果不生效，费用返还一半
-}
-打断判定：受到 STUN/FREEZE/KNOCKUP/BANISH 时 castState=null，触发 onCancel
-瞬发 INSTANT：durationMs=0，但仍有 0.6s 全局出牌 CD；可被控制阻止出牌</pre>
-<h2>7.4 出牌方式时间参数与系数</h2>
+INIT   : 载入配置、洗牌（seed）、双方 PlayerState 初始化（能量=6，血=4800）
+DRAW   : 双方各抽 5 张
+DECIDE : 出牌阶段。首轮 15 秒，后续每轮 30 秒；玩家把要出的牌排入 pending，
+         双方就绪（或倒计时归零自动就绪）后进入 BATTLE。无能量自然回复、无自动抽牌。
+BATTLE : 自动战斗。按费用从低到高结算双方 pending 的牌；召唤物每 1.2s 自动攻击；
+         DOT/HOT 每 1s 结算；持续约 6 秒（可通过倍速缩短）。玩家不操作。
+CHECK  : 一方本体血量 ≤ 0 则进 RESULT；否则 round++、补牌至 5、回 DECIDE。
+RESULT : 记录事件流、上报服务端。</pre>
+<h2>7.2 阶段与轮次参数</h2>
 <table>
-<thead><tr><th>方式</th><th>职业</th><th>读条时长</th><th>效果系数</th><th>可打断</th></tr></thead>
+<thead><tr><th>参数</th><th>值</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>瞬发 INSTANT</td><td>通用</td><td>0（0.6s CD）</td><td>×1.0</td><td>否（但可被控阻止）</td></tr>
-<tr><td>念咒 INCANT</td><td>法修</td><td>0.8s</td><td>×1.1</td><td>是</td></tr>
-<tr><td>吟唱 CHANT</td><td>法修</td><td>1.8s</td><td>×1.3</td><td>是</td></tr>
-<tr><td>蓄力 CHARGE</td><td>体修</td><td>1.5s</td><td>×1.3</td><td>是（期间减伤 30%）</td></tr>
-<tr><td>献祭 SACRIFICE</td><td>通用</td><td>0（即时）</td><td>×1.2</td><td>否（耗 8% 生命或 2 能量）</td></tr>
+<tr><td>DECIDE_FIRST</td><td>15000 ms</td><td>首轮出牌时限</td></tr>
+<tr><td>DECIDE_ROUND</td><td>30000 ms</td><td>第 2 轮起每轮出牌时限</td></tr>
+<tr><td>BATTLE_MS</td><td>6000 ms</td><td>自动战斗演绎时长（×2/×4 倍速等比缩短）</td></tr>
+<tr><td>每轮起始能量</td><td>6</td><td>每轮 DECIDE 开始重置为 6，不在战斗中自然回复</td></tr>
+<tr><td>每轮补牌</td><td>至 5 张</td><td>BATTLE 结束后补至 5，手牌上限 6</td></tr>
 </tbody></table>
-<h2>7.5 帧循环伪代码</h2>
+<h2>7.3 出牌方式（仅效果系数，无读条）</h2>
+<table>
+<thead><tr><th>方式</th><th>职业</th><th>读条</th><th>效果系数</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td>瞬发 INSTANT</td><td>通用</td><td>无</td><td>×1.0</td><td>—</td></tr>
+<tr><td>念咒 INCANT</td><td>法修</td><td>无</td><td>×1.1</td><td>—</td></tr>
+<tr><td>吟唱 CHANT</td><td>法修</td><td>无</td><td>×1.3</td><td>—</td></tr>
+<tr><td>献祭 SACRIFICE</td><td>通用</td><td>无</td><td>×1.2</td><td>耗 8% 生命或 2 能量</td></tr>
+</tbody></table>
+<p>轮次制下所有出牌在 DECIDE 阶段排定、BATTLE 阶段统一结算，因此读条与打断机制被移除；原「蓄力 CHARGE」「打断读条」相关规则作废。控制类效果改为「使目标召唤物本轮无法攻击」，本体控制走递减序列。</p>
+<h2>7.4 帧循环伪代码</h2>
 <pre>onTick(dt):                       // dt = 1000/tickRateHz
   state.clockMs += dt
-  for p in players:
-    updateEnergy(p, dt)           // 每 2.5s +1；归零后 1.5s 加速回复
-    updateAutoDraw(p, dt)         // 每 3s 抽 1；空手保底抽 2(CD 8s)
-    updateStatuses(p, dt)         // DOT/HOT/控制倒计时/光环
-    updateCastState(p, dt)        // 读条进度；完成则 resolve
-  processInputQueue()             // 消费本帧出牌输入
-  checkWinCondition()             // 本体血量 / 超时</pre>
+  if phase == DECIDE:
+    updateCountdown()             // 倒计时归零 → 未就绪者自动就绪
+    if allReady(): enterBattlePhase()
+  else if phase == BATTLE:
+    for p in players:
+      updateStatuses(p, dt)       // DOT/HOT 每 1s；控制过期
+      for u in p.field:            // 召唤物每 1.2s 自动攻击
+        if !u.stunned && now-u.lastAtk >= 1200: attack(nearestTauntOrFirst)
+      p.field = filterAlive(p.field)
+    if now >= phaseEnd: endBattlePhase()  // 判胜负 / 下一轮</pre>
 </section>
 <section>
 <h1 id="c8">第八章　结算算法与伪代码</h1>
@@ -380,7 +385,7 @@ RESULT : 记录事件流、计算奖励、上报服务端</pre>
 <p>任何一个数值效果（伤害/治疗/护盾）都必须走同一条结算链，禁止在效果函数里各自计算。顺序固定，不可交换。</p>
 <pre>final = base
   × tagMod        // ①标签：阳伤+10% / 阴控续+10%；克制+30% / 被克−20% / 相生+20%
-  × castMod       // ②释放：瞬发1.0 / 念咒1.1 / 吟唱1.3 / 蓄力1.3 / 献祭1.2
+  × castMod       // ②释放：瞬发1.0 / 念咒1.1 / 吟唱1.3 / 献祭1.2（蓄力已移除）
   × targetMod     // ③目标：增益→召唤物×0.5~0.6；伤害→召唤物×1.3~1.4；控制→本体×0.5/召唤物×1.5
   × chainMod      // ④五行链：相生逐层+8%/+16%/+24%；归一+100%(独立例外)
   × (1 + clamp(bonus, 0, 0.8))   // ⑤加成上限：同类加法、跨类乘法，总增伤≤+80%
@@ -480,24 +485,27 @@ function validateDeck(deck: DeckConfig): { valid: boolean, errors: string[] }</p
 <tr><td>player.energy</td><td>能量球</td><td>按 energyRegen 节奏平滑增长</td></tr>
 <tr><td>player.hand[]</td><td>手牌区</td><td>抽牌/打出事件驱动进出场动画</td></tr>
 <tr><td>player.field[]</td><td>召唤物站位</td><td>SUMMON 事件驱动落点</td></tr>
-<tr><td>castState.progress</td><td>读条进度环</td><td>每帧同步，可被 VALIDATE 打断</td></tr>
+<tr><td>phase + phaseEndMs</td><td>倒计时 / 阶段条</td><td>DECIDE 显示倒计时，BATTLE 显示结算中</td></tr>
+<tr><td>player.pending[]</td><td>本轮已排定卡牌</td><td>出牌阶段排牌时即时显示</td></tr>
+<tr><td>player.ready</td><td>就绪状态与按钮</td><td>双方就绪触发战斗阶段</td></tr>
 <tr><td>chain.seq</td><td>五行链指示器</td><td>相生高亮、归一就绪提示</td></tr>
 </tbody></table>
 <h2>10.2 输入映射</h2>
 <table>
 <thead><tr><th>玩家操作</th><th>引擎调用</th><th>约束</th></tr></thead>
 <tbody>
-<tr><td>点击手牌</td><td>选中卡 → 高亮合法目标</td><td>能量足够、未被封印/锁手</td></tr>
-<tr><td>点击目标</td><td><code>playCard(pid, cardUid, targetRef)</code></td><td>目标符合 TargetType</td></tr>
-<tr><td>构筑阶段选方式</td><td>写入 DeckConfig.cards[].castMode</td><td>受职业可选范围限制</td></tr>
-<tr><td>拖拽排序</td><td>调整手牌显示序</td><td>不影响抽牌堆顺序</td></tr>
+<tr><td>点击手牌</td><td>选中卡 → 排入 pending</td><td>仅 DECIDE 阶段、能量足够、未就绪</td></tr>
+<tr><td>点击「就绪开战」</td><td><code>playerReady()</code></td><td>双方就绪后进入自动战斗</td></tr>
+<tr><td>构筑阶段选方式</td><td>写入 DeckConfig.cards[].castMode</td><td>受 castModes 白名单限制</td></tr>
+<tr><td>战斗阶段</td><td>无输入（全自动结算）</td><td>玩家不操作，仅观看</td></tr>
 </tbody></table>
 <h2>10.3 认知负荷控制（硬性需求）</h2>
 <ul>
 <li><strong>卡面信息分层</strong>：默认只显示品质色 / 五行 / 费用；长按或悬停展开完整效果与出牌方式。</li>
 <li><strong>推荐出牌高亮</strong>：相生链下一属性卡高亮，归一就绪时强提示。</li>
-<li><strong>打断预警</strong>：读条被打断风险以图标标注；对方蓄力/吟唱显示进度预警。</li>
-<li><strong>误操作保护</strong>：出牌后 3 秒内可撤销一次（仅瞬发卡），降低实时操作压力。</li>
+<li><strong>限时决策提示</strong>：DECIDE 阶段显著显示倒计时（首轮 15 秒 / 后续 30 秒），归零自动就绪，避免拖延。</li>
+<li><strong>排牌可预览</strong>：已排定的牌与剩余能量实时显示，就绪前可调整；就绪后不可更改。</li>
+<li><strong>无实时操作压力</strong>：战斗阶段全自动，玩家从「每秒决策」降为「每轮一次限时决策」。</li>
 </ul>
 </section>
 <section>
@@ -512,7 +520,7 @@ function validateDeck(deck: DeckConfig): { valid: boolean, errors: string[] }</p
 <tr><td>类型配额</td><td>召唤≤6、增益≤6、减益≤6、控制≤4、武器≤2、防具≤2、检索≤2、干扰≤2（合计上限恰为 30，与卡组张数自洽）</td></tr>
 <tr><td>品质配额</td><td>红≤1、金≤2、紫≤3、蓝≤4、绿≤6、白不限</td></tr>
 <tr><td>出牌方式</td><td>每张卡在构筑时锁定 1 种 castMode，且须在其 castModes 白名单内</td></tr>
-<tr><td>职业限制</td><td>cls=MAGE 的卡仅法修可带；cls=PHYSICAL 仅体修；ANY 通用。法修不可选蓄力，体修不可选念咒/吟唱</td></tr>
+<tr><td>职业限制</td><td>本期仅法修：cls=MAGE 与 cls=ANY 的卡均可带（全部卡已去体修化）。蓄力方式已移除，castModes 仅含瞬发/念咒/吟唱/献祭。体修（PHYSICAL）二期开放。</td></tr>
 </tbody></table>
 <h2>11.2 五行携带模式（三选一）</h2>
 <table>
@@ -535,7 +543,7 @@ function validateDeck(deck: DeckConfig): { valid: boolean, errors: string[] }</p
   for card of deck.cards:
     def = CARDS[card.cardId]
     if !def.castModes.includes(card.castMode): errors.push(`${card.name} 出牌方式非法`)
-    if !classAllows(deck.heroClass, def.cls, card.castMode): errors.push(`${card.name} 职业/方式冲突`)
+    // 本期 heroClass 恒为 MAGE；ALL 卡（cls=ANY/MAGE）均可带，无体修冲突
   if !validateElementPattern(deck): errors.push("五行携带模式不满足")
   return { valid: errors.length===0, errors }</pre>
 </section>
@@ -553,7 +561,7 @@ function validateDeck(deck: DeckConfig): { valid: boolean, errors: string[] }</p
   immortal: { yuanScore, candidate },    // 仙缘积分与候选资格
   currency: { gold, tickets, shards }    // 经济资源
 }</pre>
-<p>PVP 血量按段位归一（法修 4800 / 体修 6500），等级只提供天赋点，天赋在 PVP 按 50% 生效——此规则须在服务端强制，防止满级号虐新手。</p>
+<p>PVP 血量统一归一为 4800（本期仅法修，原体修 6500 方案二期启用），等级只提供天赋点，天赋在 PVP 按 50% 生效——此规则须在服务端强制，防止满级号虐新手。</p>
 <h2>12.3 版本兼容</h2>
 <p>配置与存档均带 <code>version</code> 字段。卡牌数值调整升配置版本并保留旧版本只读，历史对局回放须用对局当时的配置版本重放，避免版本漂移导致校验失败。</p>
 </section>

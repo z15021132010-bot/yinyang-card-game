@@ -84,15 +84,26 @@ select,input[type=text]{background:var(--panel2);color:var(--txt);border:1px sol
 .spd{display:flex;gap:4px;align-items:center}
 .spd button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:4px 9px}
 .spd button.on{background:var(--accent);color:#fff}
+.tag{background:var(--panel2);color:var(--muted);border:1px solid var(--line);padding:4px 9px;border-radius:6px;font-size:12px}
+.roundbar{display:flex;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:10px 16px;margin-bottom:14px;gap:12px;flex-wrap:wrap}
+.roundbar .rb-left{display:flex;align-items:center;gap:10px}
+.roundbar .rb-left b{font-size:16px;color:var(--accent)}
+.rb-left span{color:var(--muted);font-size:12px;background:var(--panel2);padding:3px 8px;border-radius:6px}
+.rb-timer{min-width:70px;text-align:center;font-size:26px;font-weight:700;color:var(--gold)}
+.rb-timer small{font-size:12px;color:var(--muted);margin-left:2px}
+.rb-right{display:flex;align-items:center;gap:10px}
+.rb-right span{font-size:12px;color:var(--muted)}
+.roundbar.battle{border-color:var(--good)}
+.roundbar.battle .rb-timer{color:var(--good)}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>阴阳五行 · 卡牌对战原型 <small>v1.0</small></h1>
+  <h1>阴阳五行 · 卡牌对战原型 <small>v2.0 轮次制</small></h1>
   <div class="tabs">
     <button id="tabBuild" class="on" onclick="show('build')">卡组构筑</button>
-    <button id="tabBattle" onclick="show('battle')">实时对战</button>
+    <button id="tabBattle" onclick="show('battle')">轮次对战</button>
   </div>
 </header>
 
@@ -102,7 +113,7 @@ select,input[type=text]{background:var(--panel2);color:var(--txt);border:1px sol
     <div class="build-bar">
       <h2 style="margin:0">卡组编辑器</h2>
       <span>张数 <b id="deckCount">0</b>/30</span>
-      <select id="selClass"><option value="MAGE">法修</option><option value="PHYSICAL">体修</option></select>
+      <span class="tag">法修（体修二期开放）</span>
       <select id="selPattern">
         <option value="BALANCE">五行均衡</option>
         <option value="GENERATE">相生专精</option>
@@ -132,6 +143,11 @@ select,input[type=text]{background:var(--panel2);color:var(--txt);border:1px sol
 
 <!-- ============ 对战界面 ============ -->
 <div id="viewBattle" class="hidden">
+  <div class="roundbar" id="roundbar">
+    <div class="rb-left"><b id="roundLabel">第 1 轮</b><span id="phaseLabel">出牌阶段</span></div>
+    <div class="rb-timer"><span id="timerLabel">15</span><small>秒</small></div>
+    <div class="rb-right"><span id="readyState">等待你出牌…</span><button class="btn" id="btnReady" onclick="playerReady()">就绪开战 →</button></div>
+  </div>
   <div class="battle">
     <div class="side" id="sideP1"></div>
     <div class="side" id="sideP0"></div>
@@ -168,10 +184,10 @@ const GENERATES = {WOOD:'FIRE',FIRE:'EARTH',EARTH:'METAL',METAL:'WATER',WATER:'W
 const OVERCOMES = {WOOD:'EARTH',EARTH:'WATER',WATER:'FIRE',FIRE:'METAL',METAL:'WOOD'};
 const EL_CN = {WOOD:'木',FIRE:'火',EARTH:'土',METAL:'金',WATER:'水'};
 const Q_CN  = {WHITE:'白',GREEN:'绿',BLUE:'蓝',PURPLE:'紫',GOLD:'金',RED:'红'};
-const MODE_CN={INSTANT:'瞬发',INCANT:'念咒',CHANT:'吟唱',CHARGE:'蓄力',SACRIFICE:'献祭'};
+const MODE_CN={INSTANT:'瞬发',INCANT:'念咒',CHANT:'吟唱',SACRIFICE:'献祭'};
 const CAT_CN ={SUMMON:'召唤',BUFF:'增益',DEBUFF:'减益',CONTROL:'控制',RETRIEVE:'检索',DISRUPT:'干扰',WEAPON:'武器',ARMOR:'防具'};
-const CAST_COEF={INSTANT:1.0,INCANT:1.1,CHANT:1.3,CHARGE:1.3,SACRIFICE:1.2};
-const CAST_TIME={INSTANT:0,INCANT:800,CHANT:1800,CHARGE:1500,SACRIFICE:0};
+const CAST_COEF={INSTANT:1.0,INCANT:1.1,CHANT:1.3,SACRIFICE:1.2};
+const CAST_TIME={INSTANT:0,INCANT:0,CHANT:0,SACRIFICE:0};
 const Q_COST={WHITE:1,GREEN:2,BLUE:3,PURPLE:4,GOLD:5,RED:6};
 const TYPE_LIMIT={SUMMON:6,BUFF:6,DEBUFF:6,CONTROL:4,WEAPON:2,ARMOR:2,RETRIEVE:2,DISRUPT:2};
 const QUALITY_LIMIT={RED:1,GOLD:2,PURPLE:3,BLUE:4,GREEN:6};
@@ -192,9 +208,8 @@ function initFilters(){
 function setFilter(c){filterCat=c;initFilters();renderPool();}
 
 function allowedModes(card){
-  const clsOk = m => (card.cls==='ANY') || (card.cls==='MAGE'&&(m==='INCANT'||m==='CHANT'||m==='INSTANT'||m==='SACRIFICE'))
-                 || (card.cls==='PHYSICAL'&&(m==='CHARGE'||m==='INSTANT'||m==='SACRIFICE'));
-  return card.castModes.filter(clsOk);
+  const valid=['INSTANT','INCANT','CHANT','SACRIFICE'];
+  return card.castModes.filter(m=>valid.includes(m));
 }
 
 function renderPool(){
@@ -319,19 +334,21 @@ function autoDeck(){
    战斗引擎 —— 对应 TDD 第六~八章
    ============================================================ */
 let S=null, timer=null, speed=1, selectedUid=null;
-const BASE_HP={MAGE:4800,PHYSICAL:6500};
+const BASE_HP=4800;                 // 仅法修
+const DECIDE_FIRST=15000;           // 首轮出牌 15 秒
+const DECIDE_ROUND=30000;           // 后续每轮 30 秒
+const BATTLE_MS=6000;               // 自动战斗演绎时长（加速可缩短）
 
-function makePlayer(id,cls,deckCfg,seed,rng){
+function makePlayer(id,deckCfg,rng){
   const p={
-    id,cls,hp:BASE_HP[cls],maxHp:BASE_HP[cls],hero:null,
-    energy:6,energyMax:10,energyAcc:0,
+    id,cls:'MAGE',hp:BASE_HP,maxHp:BASE_HP,hero:null,
+    energy:6,energyMax:10,
     hand:[],deck:[],discard:[],field:[],equipment:{},
-    chain:{seq:[],progress:0},castState:null,handLockUntil:0,
-    controlDiminish:0,stunUntil:0,rng
+    chain:{seq:[],progress:0},handLockUntil:0,stunUntil:0,
+    controlDiminish:0,rng,pending:[],ready:false
   };
   p.hero={uid:id+'_hero',owner:id,kind:'HERO',element:'WOOD',yinYang:'YANG',
-    hp:p.hp,maxHp:p.hp,atk:0,shield:0,stats:{},statuses:[],traits:[],controlDiminish:0};
-  // 构建抽牌堆
+    hp:BASE_HP,maxHp:BASE_HP,atk:0,shield:0,stats:{},statuses:[],traits:[],controlDiminish:0};
   p.deck=deckCfg.cards.map((d,i)=>({uid:id+'_'+i,cardId:d.cardId,castMode:d.castMode}));
   shuffle(p.deck,rng);
   return p;
@@ -344,27 +361,83 @@ function startBattle(){
   const errs=validate();
   if(errs.length){alert('卡组不合法：\n'+errs.join('\n'));return;}
   const rng=mulberry32(Date.now()&0xffffffff);
-  const heroDeck={cards:deck};
-  const aiDeck=buildAIDeck(rng);
   S={
-    phase:'MAIN',clock:0,alive:true,
+    round:1,phase:'DECIDE',phaseEnd:0,clock:0,alive:true,
     players:[
-      makePlayer('P0',cls,heroDeck,rng,rng),
-      makePlayer('P1',cls==='MAGE'?'PHYSICAL':'MAGE',aiDeck,rng,rng)
+      makePlayer('P0',{cards:deck},rng),
+      makePlayer('P1',buildAIDeck(rng),rng)
     ],
-    log:[],lastDraw:0,lastEnemyDraw:0
+    log:[]
   };
-  // 开局各抽5
+  // 开局各抽 5；首轮能量固定 6
   for(let i=0;i<5;i++){draw(S.players[0]);draw(S.players[1]);}
-  logLine('战斗开始！你 vs 对手','hi');
+  logLine('战斗开始 · 第 1 轮出牌（15 秒）','hi');
   show('battle');
-  renderBattle();
-  timer=setInterval(tick,100/speed);
+  beginDecide();
 }
 function stopBattle(){if(timer){clearInterval(timer);timer=null;}}
 function setSpeed(s){
   speed=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s===s));
   if(S&&S.alive){stopBattle();timer=setInterval(tick,100/speed);}
+}
+/* ---- 阶段切换：出牌 -> 自动战斗 -> 下一轮 ---- */
+function beginDecide(){
+  S.phase='DECIDE';
+  const limit=S.round===1?DECIDE_FIRST:DECIDE_ROUND;
+  S.phaseEnd=S.clock+limit;
+  for(const p of S.players){p.pending=[];p.ready=false;p.energy=6;}
+  logLine(`—— 第 ${S.round} 轮出牌开始（${limit/1000} 秒）——`,'hi');
+  aiPlan();                        // 对手在出牌阶段决定要打的牌
+  renderBattle();updateRoundBar();
+  stopBattle();timer=setInterval(tick,100/speed);
+}
+function playerReady(){
+  if(!S||S.phase!=='DECIDE')return;
+  S.players[0].ready=true;
+  logLine('你已就绪','hl');
+  updateRoundBar();
+  maybeStartBattle();
+}
+function maybeStartBattle(){
+  if(S.players[0].ready&&S.players[1].ready)beginBattlePhase();
+}
+function beginBattlePhase(){
+  S.phase='BATTLE';S.phaseEnd=S.clock+BATTLE_MS;
+  logLine('双方就绪 · 自动战斗开始！','hi');
+  // 依次结算本轮双方排定的牌
+  const order=S.players[0].pending.map(c=>({p:S.players[0],...c}))
+    .concat(S.players[1].pending.map(c=>({p:S.players[1],...c})));
+  order.sort((a,b)=>a.cost-b.cost);   // 费用低者先结算
+  for(const item of order) execCard(item.p,BY_ID[item.cardId],null,item.castMode);
+  renderBattle();updateRoundBar();
+}
+function endBattlePhase(){
+  const p0=S.players[0].hero.hp,p1=S.players[1].hero.hp;
+  if(p0<=0||p1<=0){
+    S.alive=false;stopBattle();
+    const win=p1<=0&&p0>0;
+    showResult(win?'胜利！对手本体倒下':'失败：你的本体倒下',win);
+    return;
+  }
+  S.round++;
+  // 每轮补牌至 5、能量重置由 beginDecide 处理
+  for(const p of S.players){while(p.hand.length<5&&p.deck.length)draw(p);}
+  beginDecide();
+}
+function updateRoundBar(){
+  if(!S)return;
+  const bar=document.getElementById('roundbar');
+  const fighting=S.phase==='BATTLE';
+  bar.classList.toggle('battle',fighting);
+  document.getElementById('roundLabel').textContent=`第 ${S.round} 轮`;
+  document.getElementById('phaseLabel').textContent=fighting?'自动战斗':'出牌阶段';
+  const remain=Math.max(0,Math.ceil((S.phaseEnd-S.clock)/1000));
+  document.getElementById('timerLabel').textContent=fighting?'—':remain;
+  const me=S.players[0];
+  document.getElementById('readyState').textContent=fighting?'结算中…':(me.ready?'已就绪，等待对手':'等待你出牌…');
+  const btn=document.getElementById('btnReady');
+  btn.disabled=fighting||me.ready;
+  btn.style.display=fighting?'none':'inline-block';
 }
 function buildAIDeck(rng){
   // 对手用自动均衡构筑
@@ -388,53 +461,43 @@ function draw(p){
   const c=p.deck.shift();p.hand.push(c);
 }
 
-/* ---- 主循环 ---- */
+/* ---- 主循环：出牌倒计时 / 自动战斗 ---- */
 function tick(){
   if(!S||!S.alive)return;
   const dt=100;
   S.clock+=dt;
   const now=S.clock;
-  for(const p of S.players){
-    // 能量：每 2.5s +1
-    p.energyAcc+=dt;
-    if(p.energyAcc>=2500){p.energyAcc-=2500;p.energy=Math.min(p.energyMax,p.energy+1);}
-    // 抽牌：每 3s
-    if(now-(p===S.players[0]?S.lastDraw:S.lastEnemyDraw)>=3000){
-      if(p===S.players[0])S.lastDraw=now;else S.lastEnemyDraw=now;
-      draw(p);
+
+  if(S.phase==='DECIDE'){
+    updateRoundBar();
+    // 玩家未就绪且超时：自动就绪
+    if(now>=S.phaseEnd){
+      if(!S.players[0].ready){S.players[0].ready=true;logLine('出牌时间到，自动就绪','hl');}
+      maybeStartBattle();
     }
-    // 空手保底：手牌0立即抽2（CD 8s）
-    if(p.hand.length===0 && now-(p._lastPity||0)>=8000){p._lastPity=now;draw(p);draw(p);logLine(`${p.id} 空手保底抽2`,'');}
-    // 状态结算（DOT/HOT/控制过期）
-    tickStatuses(p,dt,now);
-    // 读条完成
-    if(p.castState && now>=p.castState.endAt){
-      const cs=p.castState;p.castState=null;
-      execCard(p,cs.card,cs.target);
-    }
-    // 召唤物自动攻击
-    for(const u of p.field){
-      if(now-(u._lastAtk||0)>=1200 && now>=(p.stunUntil||0)){
-        u._lastAtk=now;
-        const foe=S.players[p.id==='P0'?1:0];
-        const target=foe.field[0]||foe.hero;
-        dealDamage(p,target,u.atk,'SUMMON_ATK');
+    return;
+  }
+
+  if(S.phase==='BATTLE'){
+    for(const p of S.players){
+      tickStatuses(p,dt,now);
+      for(const u of p.field){
+        if(u._stunned){continue;}
+        if(now-(u._lastAtk||0)>=1200){
+          u._lastAtk=now;
+          const foe=S.players[p.id==='P0'?1:0];
+          const target=foe.field.find(x=>x.taunt)||foe.field[0]||foe.hero;
+          dealDamage(p,target,u.atk,'SUMMON_ATK');
+        }
       }
+      p.field=p.field.filter(u=>u.hp>0);
+      for(const u of p.field)u._stunned=false;   // 眩晕仅持续本轮
+      p.hero.hp=Math.max(0,p.hero.hp);
     }
-    // 检查死亡
-    p.field=p.field.filter(u=>u.hp>0);
-    p.hero.hp=Math.max(0,p.hero.hp);
+    updateRoundBar();
+    if(now>=S.phaseEnd){endBattlePhase();}
+    renderBattle();
   }
-  // AI 决策
-  if(S.clock-(S._aiLast||0)>=1400){S._aiLast=S.clock;aiAct();}
-  // 胜负
-  const p0=S.players[0].hero.hp,p1=S.players[1].hero.hp;
-  if(p0<=0||p1<=0||S.clock>=90000){
-    S.alive=false;stopBattle();
-    const win=p1<=0&&p0>0 || (p0>0&&p1>0&&p0>p1);
-    showResult(win?'胜利！对手本体倒下':(p0<=0?'失败：本体倒下':'超时判定失败'),win);
-  }
-  renderBattle();
 }
 
 function tickStatuses(p,dt,now){
@@ -452,12 +515,10 @@ function tickStatuses(p,dt,now){
   }
 }
 
-/* ---- 出牌 ---- */
+/* ---- 出牌：出牌阶段排入 pending，战斗阶段统一结算 ---- */
 function canPlay(p,card){
-  if(p.hand.length===0)return false;
+  if(S.phase!=='DECIDE'||p.ready)return false;
   if(p.energy<card.cost)return false;
-  if(S.clock<(p.handLockUntil||0))return false;
-  if(S.clock<(p.stunUntil||0))return false;
   return true;
 }
 function playSelected(targetIdx){
@@ -466,48 +527,36 @@ function playSelected(targetIdx){
   const inst=p.hand.find(c=>c.uid===selectedUid);
   if(!inst)return;
   const card=BY_ID[inst.cardId];
-  if(!canPlay(p,card)){logLine('能量不足或被控制，无法出牌','dmg');return;}
-  const target = targetIdx!=null ? S.players[1].field[targetIdx] : null;
-  beginCast(p,inst,card,target);
+  if(!canPlay(p,card)){logLine('能量不足或已就绪，无法出牌','dmg');return;}
+  queueCard(p,inst,card);
   selectedUid=null;
 }
-function beginCast(p,inst,card,target){
+function queueCard(p,inst,card){
   p.energy-=card.cost;
-  const mode=inst.castMode||'INSTANT';
-  const t=CAST_TIME[mode];
-  logLine(`你打出【${card.name}】(${MODE_CN[mode]})`,'hi');
-  if(t>0){
-    p.castState={card,target,endAt:S.clock+t,mode};
-  } else {
-    execCard(p,card,target);
-  }
-  // 打出的牌进弃牌堆
+  p.pending.push({cardId:card.id,castMode:inst.castMode||'INSTANT',cost:card.cost,target:null});
+  logLine(`${p.id==='P0'?'你':'对手'}排定【${card.name}】(${MODE_CN[inst.castMode]||'瞬发'})`,p.id==='P0'?'hi':'');
   const i=p.hand.findIndex(c=>c.uid===inst.uid);
   if(i>=0)p.hand.splice(i,1);
   p.discard.push(inst);
+  renderBattle();
 }
-function aiAct(){
+function aiPlan(){
   const p=S.players[1];
-  if(p.castState||S.clock<(p.stunUntil||0)||S.clock<(p.handLockUntil||0))return;
-  // 选一张能打且费用最高的卡
-  const playable=p.hand.map(inst=>({inst,card:BY_ID[inst.cardId]})).filter(x=>canPlay(p,x.card));
-  if(!playable.length)return;
+  // 法修 AI：能量 6 内按费用从高到低尽量排牌
+  const playable=p.hand.map(inst=>({inst,card:BY_ID[inst.cardId]})).filter(x=>x.card.cost<=p.energy);
   playable.sort((a,b)=>b.card.cost-a.card.cost);
-  const pick=playable[0];
-  logLine(`对手打出【${pick.card.name}】`,'');
-  p.energy-=pick.card.cost;
-  const mode=pick.inst.castMode||'INSTANT';
-  if(CAST_TIME[mode]>0){p.castState={card:pick.card,target:null,endAt:S.clock+CAST_TIME[mode],mode};}
-  else execCard(p,pick.card,null);
-  const i=p.hand.findIndex(c=>c.uid===pick.inst.uid);
-  if(i>=0)p.hand.splice(i,1);
-  p.discard.push(pick.inst);
+  let budget=p.energy;
+  for(const item of playable){
+    if(item.card.cost<=budget){queueCard(p,item.inst,item.card);budget-=item.card.cost;}
+  }
+  p.ready=true;
+  logLine('对手已就绪','');
 }
 
 /* ---- 效果执行（对应 TDD 第五章 EffectOp） ---- */
-function execCard(p,card,explicitTarget){
+function execCard(p,card,explicitTarget,castMode){
   const foe=S.players[p.id==='P0'?1:0];
-  const mode=CAST_MODE_OF(p,card);
+  const mode=castMode||'INSTANT';
   const castMod=CAST_COEF[mode]||1;
   // 五行链：相生顺序判定
   const el=card.element;
@@ -527,18 +576,11 @@ function execCard(p,card,explicitTarget){
   let unity=false;
   if(uniq.size>=5){unity=true;p.chain.seq=[];p._unityUsed=(p._unityUsed||0)+1;logLine(`${p.id} 五行归一！下一效果 +100%`,'hi');}
 
-  const fx = (card.effects && !Array.isArray(card.effects))
-    ? (card.effects[p.cls==='MAGE'?'mage':'physical']||[]) : (card.effects||[]);
+  const fx = Array.isArray(card.effects) ? card.effects : (card.effects||[]);
 
   for(const e of fx){
     applyEffect(p,foe,e,castMod,chainBonus,unity,explicitTarget,card);
   }
-  renderBattle();
-}
-function CAST_MODE_OF(p,card){
-  if(p.castState&&p.castState.card.id===card.id)return p.castState.mode;
-  const inst=p.hand.find(c=>c.cardId===card.id);
-  return inst?inst.castMode:'INSTANT';
 }
 
 function selectTargets(p,foe,e,explicit){
@@ -683,8 +725,8 @@ function applyEffect(p,foe,e,castMod,chainBonus,unity,explicit,card){
         if(t.kind==='HERO'){
           const seq=[1,0.6,0.3,0];dur*=seq[Math.min(t.controlDiminish||0,3)];
           t.controlDiminish=Math.min((t.controlDiminish||0)+1,3);
-          if(['STUN','FREEZE','BANISH','KNOCKUP'].includes(e.type))p.stunUntil=Math.max(p.stunUntil||0,now+dur*1000);
-          if(p.castState && dur>0){p.castState=null;logLine(`${p.id} 读条被打断！`,'dmg');}
+          // 轮次制：控制使目标召唤物本轮无法攻击
+          if(t.kind==='SUMMON'&&dur>0)t._stunned=true;
         }
         logLine(`控制 ${e.type} ${dur.toFixed(1)}s on ${t.kind}`,'');
       }
@@ -711,7 +753,7 @@ function applyEffect(p,foe,e,castMod,chainBonus,unity,explicit,card){
     case 'POISON_DECK':{foe.deck.slice(0,e.count||3).forEach(c=>c.poison=true);break;}
     case 'CHAIN_PROGRESS':{p._chainExtra=(p._chainExtra||0)+(e.value||1);break;}
     case 'CHAIN_RESET':{foe.chain={seq:[],progress:0};break;}
-    case 'INTERRUPT_ALL':{foe.castState=null;break;}
+    case 'INTERRUPT_ALL':{if(foe.pending&&foe.pending.length){foe.pending.sort((a,b)=>b.cost-a.cost);const dropped=foe.pending.shift();logLine(`${foe.id} 的【${BY_ID[dropped.cardId].name}】被打断`,'hl');}break;}
     case 'COPY_LAST':{if(p._lastCard){applyEffect(p,foe,p._lastCard.e,castMod,chainBonus,unity,explicit,p._lastCard.card);}break;}
     default:{if(e.note)logLine(`${card.name}: ${e.note}`,'');}
   }
@@ -755,7 +797,7 @@ function renderSide(p,domId,isFoe){
   const hpPct=Math.max(0,p.hero.hp/p.hero.maxHp*100);
   const shPct=Math.min(100,p.hero.shield/p.hero.maxHp*100);
   const enPct=p.energy/p.energyMax*100;
-  const clsCn=p.cls==='MAGE'?'法修':'体修';
+  const clsCn='法修';
   const chainHtml=['WOOD','FIRE','EARTH','METAL','WATER'].map(e=>
     `<span class="e ${p.chain.seq.includes(e)?'on':''}" style="background:var(--${e});color:#0b0f18">${EL_CN[e]}</span>`).join('');
   const units=p.field.map((u,i)=>`<div class="unit" onclick="${isFoe?'selectTarget('+i+')':''}" style="border-color:${!isFoe&&selectedUid?'var(--gold)':'var(--line)'}">
@@ -770,12 +812,16 @@ function renderSide(p,domId,isFoe){
         <div class="qbar" style="background:var(--${card.quality})"></div>
         <div class="cost">${card.cost}</div>
         <div>${elDot(card.element)}${card.name}</div>
-        <div style="color:var(--muted)">${CAT_CN[card.category]} · ${MODE_CN[c.castMode]}</div>
+        <div style="color:var(--muted)">${CAT_CN[card.category]} · ${MODE_CN[c.castMode]||'瞬发'}</div>
         <div style="color:var(--muted);font-size:10px">${card.raw}</div>
       </div>`;
     }).join('');
+    if(p.pending&&p.pending.length){
+      const names=p.pending.map(x=>BY_ID[x.cardId].name).join('、');
+      handHtml=`<div style="color:var(--gold);font-size:12px;margin-bottom:6px">本轮已排定（${p.pending.length}）：${names}</div>`+handHtml;
+    }
   } else {
-    handHtml=`<small>手牌 ${p.hand.length} 张 · 牌库 ${p.deck.length} 张</small>`;
+    handHtml=`<small>手牌 ${p.hand.length} 张 · 牌库 ${p.deck.length} 张${p.pending&&p.pending.length?' · 已排定 '+p.pending.length+' 张':''}</small>`;
   }
   el.innerHTML=`
     <div class="hd"><b>${isFoe?'对手':'你'} · ${clsCn}</b><small>${p.hero.hp|0} / ${p.hero.maxHp}</small></div>
@@ -791,8 +837,14 @@ function renderSide(p,domId,isFoe){
   `;
 }
 function pickHand(uid){
+  const p=S&&S.players[0];
+  if(!p||!canPlay(p,BY_ID[uidToCardId(uid)]))return;
   selectedUid=selectedUid===uid?null:uid;
   renderBattle();
+}
+function uidToCardId(uid){
+  const inst=S.players[0].hand.find(c=>c.uid===uid);
+  return inst?inst.cardId:'';
 }
 function selectTarget(i){
   if(selectedUid!=null){playSelected(i);}
